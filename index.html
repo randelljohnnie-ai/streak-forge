@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Streak Forge</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f2f1ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Streak Forge">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one narrow column, summary strip on top, one card per habit with a big current badge and a shelf of all eight. */
+:root {
+  --bg: #f2f1ee;
+  --surface: #ffffff;
+  --ink: #1c1d22;
+  --muted: #6a6d78;
+  --line: #e0dfda;
+  --accent: #d4480f;
+  --accent-ink: #ffffff;
+  --track: #e6e4df;
+  --danger: #b3261e;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14161a; --surface: #1d2026; --ink: #eceae6; --muted: #9a9ca6;
+    --line: #2c3038; --accent: #ff8a4c; --accent-ink: #1a1006; --track: #2b2f37; --danger: #ff8f86;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14161a; --surface: #1d2026; --ink: #eceae6; --muted: #9a9ca6;
+  --line: #2c3038; --accent: #ff8a4c; --accent-ink: #1a1006; --track: #2b2f37; --danger: #ff8f86;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.45; }
+.wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 56px; display: flex; flex-direction: column; gap: 20px; }
+h1 { font-family: var(--display); font-weight: 700; font-size: 40px; line-height: 1; margin: 0; letter-spacing: .01em; text-transform: uppercase; text-wrap: balance; }
+.sub { color: var(--muted); margin: 6px 0 0; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.stat b { display: block; font-family: var(--display); font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 13px; }
+form.add { display: grid; grid-template-columns: 1fr auto; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+form.add label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+form.add .full { grid-column: 1 / -1; }
+input[type="text"], input[type="date"] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; width: 100%; }
+button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 8px 12px; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.danger { color: var(--danger); border-color: var(--danger); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+form.add button { align-self: end; padding: 10px 16px; }
+.list { display: flex; flex-direction: column; gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.top { display: flex; gap: 16px; align-items: center; }
+.top .info { min-width: 0; flex: 1; }
+.name { font-weight: 600; font-size: 18px; overflow-wrap: anywhere; }
+.days { font-family: var(--display); font-weight: 700; font-size: 56px; line-height: .95; font-variant-numeric: tabular-nums; }
+.days small { font-size: 20px; color: var(--muted); font-weight: 600; margin-left: 6px; text-transform: uppercase; letter-spacing: .04em; }
+.tier { color: var(--accent); font-weight: 600; }
+.bar { height: 8px; border-radius: 99px; background: var(--track); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .4s; }
+.next { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+.shelf { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.slot { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 60px; font-size: 11px; color: var(--muted); text-align: center; }
+.slot.locked svg { filter: grayscale(1); opacity: .3; }
+.slot.got { color: var(--ink); }
+.slot small { font-size: 11px; opacity: .7; font-variant-numeric: tabular-nums; }
+.new { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--accent); color: var(--accent-ink); border-radius: 8px; padding: 8px 12px; font-weight: 600; }
+.new button { background: var(--accent-ink); color: var(--accent); border-color: transparent; padding: 4px 12px; font-weight: 600; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); padding-top: 12px; }
+.actions .spacer { flex: 1; }
+.actions button { font-size: 14px; padding: 6px 10px; }
+.actions .ask { font-size: 14px; color: var(--muted); }
+.actions input[type="date"] { width: auto; padding: 6px 8px; font-size: 14px; }
+.empty { text-align: center; color: var(--muted); padding: 28px 16px; border: 1px dashed var(--line); border-radius: 12px; }
+.foot { color: var(--muted); font-size: 13px; text-align: center; }
+@media (max-width: 420px) { .days { font-size: 46px; } h1 { font-size: 34px; } }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+
+[hidden] { display: none !important; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); overflow: auto; padding: 16px; z-index: 10; }
+.modal-box { max-width: 760px; margin: 0 auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.modal-head h2 { font-family: var(--display); font-size: 28px; text-transform: uppercase; margin: 0; }
+.modal label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.modal-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.modal-actions button { padding: 10px 18px; }
+#cert-sheet svg { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 4px; }
+@page { size: letter landscape; margin: 0; }
+@media print {
+  body { background: #fff; }
+  .wrap { display: none !important; }
+  .modal { position: static; background: none; padding: 0; overflow: visible; }
+  .modal-box { padding: 0; border-radius: 0; background: none; max-width: none; display: block; }
+  .cert-ui { display: none !important; }
+  #cert-sheet svg { border: 0; border-radius: 0; width: 100vw; height: auto; max-height: 100vh; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Streak Forge</h1>
+    <p class="sub">Every day you stay clean earns you a step up the badge ladder.</p>
+  </header>
+
+  <section class="stats" aria-label="Summary">
+    <div class="stat"><b id="s-habits">0</b><span>Habits</span></div>
+    <div class="stat"><b id="s-best">0</b><span>Longest streak (days)</span></div>
+    <div class="stat"><b id="s-badges">0</b><span>Badges held</span></div>
+  </section>
+
+  <form class="add" id="add-form" autocomplete="off">
+    <label class="full" for="habit-name">Habit to quit
+      <input type="text" id="habit-name" maxlength="60" placeholder="Energy drinks" required>
+    </label>
+    <label for="habit-start">Start date
+      <input type="date" id="habit-start" required>
+    </label>
+    <button type="submit" class="primary" id="add-btn">Start tracking</button>
+  </form>
+
+  <section class="list" id="list" aria-live="polite"></section>
+  <p class="foot" id="foot"></p>
+</div>
+
+<div class="modal" id="cert-modal" role="dialog" aria-modal="true" aria-labelledby="cert-title" hidden>
+  <div class="modal-box">
+    <div class="cert-ui modal-head"><h2 id="cert-title">Certificate</h2><button type="button" id="cert-close">Close</button></div>
+    <label class="cert-ui" for="cert-holder">Name on certificate (optional)
+      <input type="text" id="cert-holder" maxlength="40" placeholder="Your name">
+    </label>
+    <div id="cert-sheet"></div>
+    <div class="cert-ui modal-actions">
+      <button type="button" class="primary" id="cert-print">Print</button>
+      <button type="button" id="cert-save">Save image</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/*LOGIC*/
+const TIERS = [
+  { d: 1,   name: "First Step", lab: "1d" },
+  { d: 7,   name: "Spark",      lab: "7d" },
+  { d: 21,  name: "Forged",     lab: "3w" },
+  { d: 30,  name: "Iron Will",  lab: "1m" },
+  { d: 60,  name: "Warrior",    lab: "2m" },
+  { d: 90,  name: "Leader",     lab: "3m" },
+  { d: 180, name: "Champion",   lab: "6m" },
+  { d: 365, name: "Legend",     lab: "1y" }
+];
+function pad(n) { return String(n).padStart(2, "0"); }
+function todayStr(now) { const d = now || new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function daysSince(s, now) {
+  const p = s.split("-").map(Number), t = now || new Date();
+  const a = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate());
+  const b = Date.UTC(p[0], p[1] - 1, p[2]);
+  return Math.max(0, Math.round((a - b) / 864e5));
+}
+function tierIndex(days) { let t = -1; TIERS.forEach(function (x, i) { if (days >= x.d) t = i; }); return t; }
+function progress(days) {
+  const i = tierIndex(days), nx = TIERS[i + 1];
+  if (!nx) return { pct: 100, left: 0, next: null };
+  const prev = i >= 0 ? TIERS[i].d : 0;
+  return { pct: Math.round(((days - prev) / (nx.d - prev)) * 100), left: nx.d - days, next: nx };
+}
+/*END*/
+
+const FILL   = ["#c8803f", "#d9914a", "#aeb7c4", "#cfd6e2", "#e6b422", "#f5c93a", "#2fbfae", "#f0582a"];
+const STROKE = ["#8a5226", "#8a5226", "#6b7586", "#6b7586", "#a67c0a", "#a67c0a", "#0f7a6d", "#a8300f"];
+const TEXT   = ["#ffffff", "#ffffff", "#1c2330", "#1c2330", "#2a1d02", "#2a1d02", "#06312c", "#ffffff"];
+
+var gradUid = 0;
+function hexRgb(h) { var n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function mix(h, toWhite, a) {
+  var c = hexRgb(h), t = toWhite ? 255 : 0;
+  return "#" + c.map(function (v) { return ("0" + Math.round(v + (t - v) * a).toString(16)).slice(-2); }).join("");
+}
+function studs(pts, r, fill) {
+  return pts.map(function (p) { return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + r + '" fill="' + fill + '" fill-opacity=".8"/>'; }).join("");
+}
+function ringPts(n, rad, start) {
+  var out = [];
+  for (var k = 0; k < n; k++) { var a = start + (k * 2 * Math.PI) / n; out.push([32 + rad * Math.cos(a), 32 + rad * Math.sin(a)]); }
+  return out;
+}
+
+/* One emblem per milestone, drawn on a 64 x 64 grid. f = badge fill, t = emblem colour. */
+var EMBLEMS = [
+  /* 0 First Step: sprout */
+  function (f, t) {
+    return '<path d="M32 47 V31" stroke="' + t + '" stroke-width="2.6" stroke-linecap="round" fill="none"/>' +
+      '<path d="M32 38 C23 38 19 33 19 25 C28 25 32 30 32 38 Z" fill="' + t + '"/>' +
+      '<path d="M32 33 C32 24 37 19 46 19 C46 28 41 33 32 33 Z" fill="' + t + '"/>' +
+      '<path d="M23 47 H41" stroke="' + t + '" stroke-width="2.6" stroke-linecap="round"/>';
+  },
+  /* 1 Spark: flame */
+  function (f, t) {
+    return '<path d="M32 14 C34 23 43 27 43 37 C43 44 38 49 32 49 C26 49 21 44 21 37 C21 31 25 28 27 24 C27 28 29 30 31 30 C30 25 30 20 32 14 Z" fill="' + t + '"/>' +
+      '<path d="M32 49 C28.5 49 26.5 46.5 26.5 43.5 C26.5 40.5 30 39 31 35.5 C34.5 37.5 37.5 40.5 37.5 43.5 C37.5 46.5 35.5 49 32 49 Z" fill="' + f + '"/>';
+  },
+  /* 2 Forged: anvil with spark */
+  function (f, t) {
+    return '<path d="M14 28 H47 V33 H39 C39 36 41 37 43 38 V43 H21 V38 C25 37 26 36 26 33 H23 C19 33 15 31 14 28 Z" fill="' + t + '"/>' +
+      '<rect x="19" y="43" width="26" height="3.5" rx="1.2" fill="' + t + '"/>' +
+      '<path d="M46 14 L47.6 18.4 L52 20 L47.6 21.6 L46 26 L44.4 21.6 L40 20 L44.4 18.4 Z" fill="' + t + '"/>';
+  },
+  /* 3 Iron Will: castle tower */
+  function (f, t) {
+    return '<path d="M21 47 V22 H25.5 V18 H29.5 V22 H34.5 V18 H38.5 V22 H43 V47 Z" fill="' + t + '"/>' +
+      '<path d="M28 47 V38.5 C28 34.5 36 34.5 36 38.5 V47 Z" fill="' + f + '"/>' +
+      '<rect x="30.8" y="26.5" width="2.4" height="6" rx="1.2" fill="' + f + '"/>';
+  },
+  /* 4 Warrior: crossed swords */
+  function (f, t) {
+    var sword = '<path d="M32 9 L34.4 13.5 V36 H29.6 V13.5 Z" fill="' + t + '"/>' +
+      '<rect x="22" y="36" width="20" height="3.4" rx="1.7" fill="' + t + '"/>' +
+      '<rect x="30.4" y="39" width="3.2" height="8" fill="' + t + '"/>' +
+      '<circle cx="32" cy="49.5" r="2.7" fill="' + t + '"/>';
+    var place = function (deg) { return '<g transform="rotate(' + deg + ' 32 32) translate(32 32) scale(.8) translate(-32 -32)">' + sword + '</g>'; };
+    return place(40) + place(-40);
+  },
+  /* 5 Leader: war banner on a spear */
+  function (f, t) {
+    return '<g transform="translate(-4 0)">' +
+      '<path d="M32 8 L35.2 13.5 H28.8 Z" fill="' + t + '"/>' +
+      '<rect x="30.8" y="13" width="2.4" height="37" rx="1.2" fill="' + t + '"/>' +
+      '<path d="M33.2 17 H51 L45.5 24.5 L51 32 H33.2 Z" fill="' + t + '"/>' +
+      '<path d="M42 21 L43 23.6 L45.8 24 L43.7 25.8 L44.3 28.5 L42 27.1 L39.7 28.5 L40.3 25.8 L38.2 24 L41 23.6 Z" fill="' + f + '"/>' +
+      '</g>';
+  },
+  /* 6 Champion: jewelled crown */
+  function (f, t) {
+    return '<path d="M15 42 L17.5 22 L25.5 31 L32 17 L38.5 31 L46.5 22 L49 42 Z" fill="' + t + '"/>' +
+      '<rect x="15" y="42" width="34" height="5.5" rx="1.8" fill="' + t + '"/>' +
+      '<circle cx="17.5" cy="20.5" r="2.6" fill="' + t + '"/><circle cx="32" cy="15" r="2.8" fill="' + t + '"/><circle cx="46.5" cy="20.5" r="2.6" fill="' + t + '"/>' +
+      '<circle cx="23.5" cy="44.8" r="1.7" fill="' + f + '"/><circle cx="32" cy="44.8" r="1.7" fill="' + f + '"/><circle cx="40.5" cy="44.8" r="1.7" fill="' + f + '"/>';
+  },
+  /* 7 Legend: winged sword */
+  function (f, t) {
+    var wing = '<path d="M28.5 26 C21 24.5 15.5 20 11.5 12.5 C12 22 16 29.5 28.5 32 Z" fill="' + t + '"/>' +
+      '<path d="M28.5 33.5 C22 33.5 16.5 31 12.5 26.5 C14.5 33.5 19.5 38 28.5 38.5 Z" fill="' + t + '" fill-opacity=".85"/>' +
+      '<path d="M28.5 40 C24 40.5 19.5 39 16 36.5 C18 41.5 22 44 28.5 44 Z" fill="' + t + '" fill-opacity=".7"/>';
+    return wing + '<g transform="translate(64 0) scale(-1 1)">' + wing + '</g>' +
+      '<path d="M32 8 L35 13 V37 H29 V13 Z" fill="' + t + '"/>' +
+      '<rect x="25.5" y="37" width="13" height="3.2" rx="1.6" fill="' + t + '"/>' +
+      '<rect x="30.5" y="40" width="3" height="7" fill="' + t + '"/>' +
+      '<circle cx="32" cy="49" r="2.6" fill="' + t + '"/>';
+  }
+];
+
+function frameSVG(i, grad, s) {
+  var shape, inner, st = "", w = 'stroke-linejoin="round"';
+  if (i < 2) {
+    shape = '<circle cx="32" cy="32" r="29" fill="url(#' + grad + ')" stroke="' + s + '" stroke-width="2.5"/>';
+    inner = '<circle cx="32" cy="32" r="23" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.2"/>';
+    st = studs(ringPts(8, 26, Math.PI / 8), 1.3, "#fff");
+  } else if (i < 4) {
+    var hex = [[32, 3], [56, 17], [56, 47], [32, 61], [8, 47], [8, 17]];
+    shape = '<polygon points="32,3 56,17 56,47 32,61 8,47 8,17" fill="url(#' + grad + ')" stroke="' + s + '" stroke-width="2.5" ' + w + '/>';
+    inner = '<polygon points="32,10 50,20.5 50,43.5 32,54 14,43.5 14,20.5" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.2" ' + w + '/>';
+    st = studs(hex.map(function (p) { return [32 + (p[0] - 32) * 0.88, 32 + (p[1] - 32) * 0.88]; }), 1.5, "#fff");
+  } else {
+    shape = '<path d="M32 3 L57 11 V32 C57 47 47 56 32 62 C17 56 7 47 7 32 V11 Z" fill="url(#' + grad + ')" stroke="' + s + '" stroke-width="2.5" ' + w + '/>';
+    inner = '<path d="M32 10 L50 16 V32 C50 42 43 49 32 54 C21 49 14 42 14 32 V16 Z" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.2" ' + w + '/>';
+    if (i === 5 || i === 7) inner += '<path d="M32 13.5 L47 18.5 V32 C47 40 41.5 46 32 50 C22.5 46 17 40 17 32 V18.5 Z" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1" ' + w + '/>';
+    st = studs([[11, 13.5], [53, 13.5], [32, 6.8]], i === 7 ? 2 : 1.6, "#fff");
+  }
+  return shape + inner + st;
+}
+
+function badgeSVG(i, size, earned) {
+  var f = FILL[i], s = STROKE[i], t = TEXT[i], id = "bg" + (gradUid++);
+  var defs = '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="' + mix(f, true, 0.38) + '"/><stop offset=".55" stop-color="' + f + '"/><stop offset="1" stop-color="' + mix(f, false, 0.18) + '"/></linearGradient></defs>';
+  var glow = earned && i >= 4 ? ' style="filter: drop-shadow(0 0 ' + (i - 2) * 1.5 + 'px ' + f + ')"' : "";
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 64 64" role="img" aria-label="' + TIERS[i].name + ' badge"' + glow + '>' +
+    defs + frameSVG(i, id, s) + EMBLEMS[i](f, t) + '</svg>';
+}
+function emptySVG(size) {
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 64 64" role="img" aria-label="No badge yet"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="2.5" stroke-dasharray="4 5"/><text x="32" y="38" text-anchor="middle" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" font-size="17" fill="currentColor" fill-opacity=".5">0d</text></svg>';
+}
+
+/* ---------- state and saving ---------- */
+const LS = "streak-forge-v1";
+let state = { habits: [] };
+let ui = { confirm: null, editing: null };
+
+try { const raw = localStorage.getItem(LS); if (raw) { const p = JSON.parse(raw); if (p && Array.isArray(p.habits)) state = p; } } catch (e) {}
+
+function save() {
+  try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {}
+}
+function setFoot() {
+  document.getElementById("foot").textContent = "Saved on this device. Install it from your browser menu to open it like any app.";
+}
+
+/* ---------- rendering ---------- */
+function el(tag, props) {
+  const e = document.createElement(tag);
+  for (const k in props || {}) {
+    const v = props[k];
+    if (k === "class") e.className = v;
+    else if (k.indexOf("on") === 0) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, "");
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (let n = 2; n < arguments.length; n++) {
+    const kids = [].concat(arguments[n]);
+    kids.forEach(function (c) { if (c == null || c === false) return; e.append(c.nodeType ? c : document.createTextNode(String(c))); });
+  }
+  return e;
+}
+function svgBox(html, cls) { const s = el("span", { class: cls || "" }); s.innerHTML = html; return s; }
+function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+
+function card(h) {
+  const days = daysSince(h.start), ti = tierIndex(days), pr = progress(days);
+  const c = el("article", { class: "card" });
+
+  if (ti > (h.seen == null ? -1 : h.seen)) {
+    c.append(el("div", { class: "new" },
+      el("span", null, "New badge: " + TIERS[ti].name),
+      el("button", { type: "button", onclick: function () { h.seen = ti; save(); render(); } }, "Got it")));
+  }
+
+  c.append(el("div", { class: "top" },
+    svgBox(ti >= 0 ? badgeSVG(ti, 96, true) : emptySVG(96)),
+    el("div", { class: "info" },
+      el("div", { class: "name" }, h.name),
+      el("div", { class: "days" }, String(days), el("small", null, days === 1 ? "day" : "days")),
+      el("div", { class: "tier" }, ti >= 0 ? TIERS[ti].name : "Starts today"))));
+
+  const nextTxt = pr.next
+    ? pr.next.name + " in " + plural(pr.left, "day")
+    : "Top badge earned. Every day from here is a bonus.";
+  c.append(el("div", null,
+    el("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pr.pct), "aria-label": "Progress to next badge" },
+      el("i", { style: "width:" + pr.pct + "%" })),
+    el("div", { class: "next" }, el("span", null, nextTxt), el("span", null, "Since " + h.start))));
+
+  const shelf = el("div", { class: "shelf", "aria-label": "Badge shelf" });
+  TIERS.forEach(function (t, i) {
+    const got = days >= t.d;
+    const slot = el("div", { class: "slot " + (got ? "got" : "locked") });
+    slot.append(svgBox(badgeSVG(i, 48, got)), el("span", null, t.name), el("small", null, t.lab));
+    shelf.append(slot);
+  });
+  c.append(shelf);
+
+  const a = el("div", { class: "actions" });
+  const cf = ui.confirm && ui.confirm.id === h.id ? ui.confirm.kind : null;
+  if (cf === "slip") {
+    a.append(el("span", { class: "ask" }, "Reset to day 0 and lose all badges?"),
+      el("button", { type: "button", class: "danger", onclick: function () { h.start = todayStr(); h.seen = -1; ui.confirm = null; save(); render(); } }, "Yes, reset"),
+      el("button", { type: "button", onclick: function () { ui.confirm = null; render(); } }, "Cancel"));
+  } else if (cf === "remove") {
+    a.append(el("span", { class: "ask" }, "Remove this habit?"),
+      el("button", { type: "button", class: "danger", onclick: function () { state.habits = state.habits.filter(function (x) { return x.id !== h.id; }); ui.confirm = null; save(); render(); } }, "Yes, remove"),
+      el("button", { type: "button", onclick: function () { ui.confirm = null; render(); } }, "Cancel"));
+  } else if (ui.editing === h.id) {
+    a.append(el("label", { class: "ask", for: "ed-" + h.id }, "New start date"),
+      el("input", { type: "date", id: "ed-" + h.id, value: h.start, max: todayStr(), onchange: function (e) {
+        if (e.target.value) { h.start = e.target.value; h.seen = tierIndex(daysSince(h.start)); ui.editing = null; save(); render(); }
+      } }),
+      el("button", { type: "button", onclick: function () { ui.editing = null; render(); } }, "Cancel"));
+  } else {
+    a.append(ti >= 0 ? el("button", { type: "button", class: "primary", onclick: function () { openCert(h); } }, "Certificate") : null,
+      el("button", { type: "button", onclick: function () { ui.editing = h.id; ui.confirm = null; render(); } }, "Change start date"),
+      el("button", { type: "button", class: "danger", onclick: function () { ui.confirm = { id: h.id, kind: "slip" }; ui.editing = null; render(); } }, "I slipped"),
+      el("span", { class: "spacer" }),
+      el("button", { type: "button", onclick: function () { ui.confirm = { id: h.id, kind: "remove" }; ui.editing = null; render(); } }, "Remove"));
+  }
+  c.append(a);
+  return c;
+}
+
+function render() {
+  const list = document.getElementById("list");
+  list.replaceChildren();
+  let best = 0, badges = 0;
+  state.habits.forEach(function (h) {
+    const d = daysSince(h.start);
+    if (d > best) best = d;
+    badges += tierIndex(d) + 1;
+    list.append(card(h));
+  });
+  if (!state.habits.length) list.append(el("div", { class: "empty" }, "No habits yet. Add one above with the date you stopped."));
+  document.getElementById("s-habits").textContent = state.habits.length;
+  document.getElementById("s-best").textContent = best;
+  document.getElementById("s-badges").textContent = badges;
+}
+
+
+/* ---------- certificate ---------- */
+var certHabit = null;
+function esc(x) { return String(x).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+function longDate(str) { var p = str.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }); }
+function diamond(x, y, r, fill) { return '<polygon points="' + x + "," + (y - r) + " " + (x + r) + "," + y + " " + x + "," + (y + r) + " " + (x - r) + "," + y + '" fill="' + fill + '"/>'; }
+function certSVG(h, holder) {
+  var days = daysSince(h.start), ti = tierIndex(days);
+  if (ti < 0) return "";
+  var s = STROKE[ti], T = "#2a2418", M = "#6b5f48", n = h.name;
+  var fs = n.length <= 16 ? 60 : n.length <= 24 ? 48 : n.length <= 34 ? 38 : 30;
+  var p = [];
+  p.push('<rect width="1100" height="850" fill="#fffdf8"/>');
+  p.push('<rect x="30" y="30" width="1040" height="790" fill="none" stroke="' + s + '" stroke-width="6"/>');
+  p.push('<rect x="46" y="46" width="1008" height="758" fill="none" stroke="' + s + '" stroke-width="1.5" stroke-opacity=".7"/>');
+  [[46, 46], [1054, 46], [46, 804], [1054, 804]].forEach(function (c) { p.push(diamond(c[0], c[1], 11, s)); });
+  p.push('<text x="550" y="122" text-anchor="middle" font-size="42" letter-spacing="7" fill="' + T + '">CERTIFICATE OF ACHIEVEMENT</text>');
+  p.push('<line x1="360" y1="148" x2="740" y2="148" stroke="' + s + '" stroke-width="2"/>' + diamond(550, 148, 7, s));
+  if (holder) {
+    var hs = holder.length <= 20 ? 50 : holder.length <= 30 ? 40 : 32;
+    p.push('<text x="550" y="190" text-anchor="middle" font-size="24" font-style="italic" fill="' + M + '">This certifies that</text>');
+    p.push('<text x="550" y="248" text-anchor="middle" font-size="' + hs + '" font-style="italic" fill="' + T + '">' + esc(holder) + '</text>');
+    p.push('<text x="550" y="296" text-anchor="middle" font-size="24" font-style="italic" fill="' + M + '">has stayed clear of</text>');
+  } else {
+    p.push('<text x="550" y="262" text-anchor="middle" font-size="26" font-style="italic" fill="' + M + '">Awarded for staying clear of</text>');
+  }
+  p.push('<text x="550" y="368" text-anchor="middle" font-size="' + fs + '" font-weight="bold" fill="' + T + '">' + esc(n) + '</text>');
+  p.push('<text x="550" y="424" text-anchor="middle" font-size="38" fill="' + T + '">for ' + days + (days === 1 ? " day" : " days") + '</text>');
+  p.push(badgeSVG(ti, 210, false).replace("<svg ", '<svg x="445" y="440" '));
+  p.push('<text x="550" y="702" text-anchor="middle" font-size="36" font-weight="bold" letter-spacing="8" fill="' + s + '">' + TIERS[ti].name.toUpperCase() + '</text>');
+  p.push('<text x="110" y="772" font-size="20" fill="' + M + '">Started ' + longDate(h.start) + '</text>');
+  p.push('<text x="990" y="772" text-anchor="end" font-size="20" fill="' + M + '">Issued ' + longDate(todayStr()) + '</text>');
+  p.push('<text x="550" y="772" text-anchor="middle" font-size="16" letter-spacing="4" fill="' + M + '">STREAK FORGE</text>');
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 850" width="1100" height="850" font-family="Georgia, Times New Roman, serif">' + p.join("") + "</svg>";
+}
+function drawCert() { if (certHabit) document.getElementById("cert-sheet").innerHTML = certSVG(certHabit, state.holder || ""); }
+function openCert(h) {
+  certHabit = h;
+  document.getElementById("cert-holder").value = state.holder || "";
+  drawCert();
+  document.getElementById("cert-modal").hidden = false;
+  document.body.style.overflow = "hidden";
+  document.getElementById("cert-close").focus();
+}
+function closeCert() {
+  document.getElementById("cert-modal").hidden = true;
+  document.body.style.overflow = "";
+  certHabit = null;
+}
+function saveCert() {
+  var svg = document.querySelector("#cert-sheet svg");
+  if (!svg || !certHabit) return;
+  var slug = certHabit.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "streak";
+  var url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml;charset=utf-8" }));
+  var img = new Image();
+  img.onload = function () {
+    var c = document.createElement("canvas");
+    c.width = 2200; c.height = 1700;
+    c.getContext("2d").drawImage(img, 0, 0, 2200, 1700);
+    URL.revokeObjectURL(url);
+    c.toBlob(function (b) {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(b);
+      a.download = slug + "-certificate.png";
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    }, "image/png");
+  };
+  img.onerror = function () { URL.revokeObjectURL(url); };
+  img.src = url;
+}
+document.getElementById("cert-close").addEventListener("click", closeCert);
+document.getElementById("cert-modal").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeCert(); });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && certHabit) closeCert(); });
+document.getElementById("cert-holder").addEventListener("input", function (e) { state.holder = e.target.value.trim(); save(); drawCert(); });
+document.getElementById("cert-print").addEventListener("click", function () { window.print(); });
+document.getElementById("cert-save").addEventListener("click", saveCert);
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+}
+
+document.getElementById("habit-start").value = todayStr();
+document.getElementById("habit-start").max = todayStr();
+document.getElementById("add-form").addEventListener("submit", function (e) {
+  e.preventDefault();
+  const name = document.getElementById("habit-name").value.trim();
+  const start = document.getElementById("habit-start").value || todayStr();
+  if (!name) return;
+  state.habits.unshift({ id: "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name, start: start, seen: tierIndex(daysSince(start)) });
+  document.getElementById("habit-name").value = "";
+  document.getElementById("habit-start").value = todayStr();
+  save(); render();
+});
+document.addEventListener("visibilitychange", function () { if (!document.hidden) render(); });
+
+render();
+setFoot();
+</script>
+</body>
+</html>
